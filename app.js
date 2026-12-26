@@ -701,7 +701,7 @@ function digitModel(hist, q) {
     startSum+=rw * dense.start / dense.cutoff;
     weightSum+=rw;
     for(const b of dense.blocks) {
-      const weight = rw * clamp(b.rho / dense.ref, .25, 1.6), a = b.first, z = b.last;
+      const weight = clamp(b.rho / dense.ref, .25, 1.6), a = b.first, z = b.last;
       for(let k = 0;k < 100;k++)pairExp[k]+=weight * (digitPrefix(z, 10, 100, k) - digitPrefix(a - 1, 10, 100, k));
       for(let k = 0;k < 10;k++)oneExp[k]+=weight * (digitPrefix(z, 1, 10, k) - digitPrefix(a - 1, 1, 10, k));
       totalE+=weight * (z - a + 1);
