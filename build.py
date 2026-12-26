@@ -60,7 +60,7 @@ def build():
         raise ValueError("기존 1~9라운드 CSV는 data 폴더에 보관해 주세요.")
     output = ROOT / "dist"
     output.mkdir(exist_ok=True)
-    for filename in ("index.html", "style.css", "app.js"):
+    for filename in ("index.html", "style.css", "app.js", "favicon.png"):
         shutil.copyfile(ROOT / filename, output / filename)
     with (output / "rounds.csv").open("w", encoding="utf-8", newline="") as f:
         writer = csv.writer(f)
