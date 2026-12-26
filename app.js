@@ -84,7 +84,7 @@ function mergePublished(published) {
       existing.nums = [...d.nums];
       existing.publishedRevision = d.publishedRevision;
       if (d.prize) existing.prize = d.prize;
-    } else if (!existing && !seeded.includes(d.round)) {
+    } else if (!existing) {
       data.push({
         ...d, nums: [...d.nums]
       });
