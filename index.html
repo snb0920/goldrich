@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>골드리치 데이터 분석기</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <div class="app">
+      <header>
+        <div>
+          <h1>골드리치 데이터 분석기</h1>
+        </div>
+        <button id="export" title="선택한 라운드와 보상 정보를 CSV로 저장">선택 데이터 내보내기</button>
+      </header>
+      <div class="layout">
+        <aside class="panel sidebar">
+          <div class="between">
+            <h2>데이터 관리</h2>
+            <span class="muted small" id="selectedCount">
+            </span>
+          </div>
+          <div style="margin-top:12px">
+            <button class="primary wide" id="add">+ CSV 추가</button>
+            <input type="file" id="file" accept=".csv,.txt,text/csv" multiple hidden>
+          </div>
+          <div class="actions" style="margin-top:12px">
+            <button id="all">전체 선택</button>
+            <button id="none">전체 해제</button>
+          </div>
+          <div id="dataList" class="dataList">
+          </div>
+          <datalist id="prizes">
+          </datalist>
+          <div id="status" class="status" role="status">
+          </div>
+        </aside>
+        <main class="main">
+          <section class="panel navPanel">
+            <div class="tabs" id="tabs">
+              <button class="tab active" data-tab="overall">전체 분석</button>
+              <button class="tab" data-tab="compare">보상·주차 비교</button>
+              <button class="tab" data-tab="predict">예측</button>
+            </div>
+          </section>
+          <div id="roundCount" class="muted small">
+          </div>
+          <div id="analysis" class="main">
+            <section class="panel">
+              <div class="section-head">
+                <h2>자릿수별 출현</h2>
+              </div>
+              <div class="digitGrid" id="digits">
+              </div>
+            </section>
+            <section class="panel">
+              <div class="section-head">
+                <h2>백의 자리 × 십의 자리</h2>
+              </div>
+              <div id="heat" class="heat">
+              </div>
+              <div class="legend">낮음
+                <i>
+                </i>
+                높음
+              </div>
+            </section>
+          </div>
+          <div class="main hidden" id="comparison">
+            <section class="panel">
+              <div class="section-head">
+                <h2>보상 위계</h2>
+              </div>
+              <div id="hierarchy" class="hierarchy">
+              </div>
+            </section>
+            <section class="panel">
+              <div class="section-head">
+                <h2>주차별 상대 순위</h2>
+              </div>
+              <div id="weekTable" class="tableWrap">
+              </div>
+            </section>
+            <section class="panel">
+              <details>
+                <summary>
+                  <strong>주차별 분포</strong>
+                  <span class="muted small">천 단위 히스토그램</span>
+                </summary>
+                <div class="between" style="margin:15px 0">
+                  <div class="choiceGrid" id="weekChoices" style="margin:0">
+                  </div>
+                  <div>
+                    <label for="histMode">표시</label>
+                    <select id="histMode">
+                      <option value="count">당첨 개수</option>
+                      <option value="density">관측 후보 대비 비율</option>
+                    </select>
+                  </div>
+                </div>
+                <div id="compareHist" class="compareGrid">
+                </div>
+              </details>
+            </section>
+          </div>
+          <section class="panel hidden" id="prediction">
+            <div class="section-head">
+              <h2>당첨번호 예측</h2>
+            </div>
+            <div class="predictInputs">
+              <div>
+                <label for="futureRound">예측할 라운드</label>
+                <input id="futureRound" type="number" min="1" max="35" step="1" class="wide">
+              </div>
+              <div>
+                <label for="predictCount">생성할 번호 개수</label>
+                <input id="predictCount" type="number" min="1" max="15" step="1" value="15" class="wide">
+              </div>
+            </div>
+            <div class="predictInputs" style="margin-top:12px">
+              <div>
+                <label for="predictMode">응모 방식</label>
+                <select id="predictMode" class="wide">
+                  <option value="consecutive">연속 번호</option>
+                  <option value="individual">개별 번호</option>
+                </select>
+              </div>
+            </div>
+            <div id="predictContext" class="predictContext">
+            </div>
+            <div class="between" style="margin-top:12px">
+              <div class="actions">
+                <button class="primary" id="runPrediction">번호 예측</button>
+              </div>
+            </div>
+            <div id="predictionRange" class="forecastRange hidden">
+            </div>
+            <div class="predictTiers" id="predictTiers">
+              <div class="tier">
+                <h3>안정형</h3>
+                <p class="muted small">밀집 구간 초반</p>
+                <div class="tierPending">—</div>
+              </div>
+              <div class="tier">
+                <h3>균형형</h3>
+                <p class="muted small">밀집 구간 중반</p>
+                <div class="tierPending">—</div>
+              </div>
+              <div class="tier">
+                <h3>도전형</h3>
+                <p class="muted small">밀집 구간 후반</p>
+                <div class="tierPending">—</div>
+              </div>
+            </div>
+            <div id="predictionModel" class="notice">
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+    <script src="app.js" defer>
+    </script>
+  </body>
+</html>
