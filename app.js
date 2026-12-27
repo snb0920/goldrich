@@ -16,12 +16,9 @@ const safe = s => String(s).replace(/[&<>"']/g, c => ({
 // Published CSV and browser preferences
 // Local preferences are separate from the published CSV.
 let data = [];
-let seeded = [];
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
-  const savedRounds = JSON.parse(localStorage.getItem(KEY + '-seeded') || 'null');
   if (Array.isArray(saved)) data = saved;
-  if (Array.isArray(savedRounds)) seeded = savedRounds;
 } catch {}
 
 // Load the deployment's combined CSV; no winning numbers are hard-coded.
@@ -76,7 +73,6 @@ function mergePublished(published) {
       wrong3.id = 'r2';
       wrong3.prize = '';
     }
-    seeded = seeded.filter(r => r !== '3');
   }
   for (const d of published) {
     const existing = data.find(x => Number(x.round) === Number(d.round));
@@ -85,18 +81,19 @@ function mergePublished(published) {
       existing.publishedRevision = d.publishedRevision;
       if (d.prize) existing.prize = d.prize;
     } else if (!existing) {
+      // Restore every published round that was removed locally.
       data.push({
         ...d, nums: [...d.nums]
       });
     }
-    if (!seeded.includes(d.round)) seeded.push(d.round);
   }
   data.sort((a, b) => a.round.localeCompare(b.round, 'ko', {
     numeric: true
   }));
   try {
     localStorage.setItem(KEY, JSON.stringify(data));
-    localStorage.setItem(KEY + '-seeded', JSON.stringify(seeded));
+    // Discard the obsolete list that kept deleted public rounds hidden.
+    localStorage.removeItem(KEY + '-seeded');
   } catch {}
 }
 
@@ -177,7 +174,11 @@ el('dataList').addEventListener('change', e => {
 el('dataList').addEventListener('click', e => {
   if(e.target.dataset.action !== 'remove')return;
   const d = data.find(d => d.id === e.target.closest('[data-id]').dataset.id);
-  if(confirm(d.round + ' 라운드 데이터를 삭제할까요?')) {
+  if(!d)return;
+  const message = d.publishedRevision
+    ? d.round + ' 라운드를 목록에서 삭제할까요? 새로고침하면 복구됩니다.'
+    : d.round + ' 라운드 데이터를 삭제할까요?';
+  if(confirm(message)) {
     data = data.filter(k => k !== d);
     save();
     render();
@@ -501,14 +502,13 @@ function renderCompare(ds, lo, hi) {
   + (i === 0 || b.k % step === 0 ? '<span>' + b.k + '</span>': '') + '</div>').join('') + '</div></div></div>').join('');
 }
 // Additive reward hierarchy with a subjective prior; fixed environment offsets.
-const ENV_DEFAULT = (w, p) => w === 2 && p === 'exp' ? 1000: (w >= 3 && w <= 5) ? ({
+const ENV_DEFAULT = (w, p) => w === 2 && p === 'exp' ? 1000 : (w >= 2 && w <= 5) ? ({
   '화에큐': 1500,
-  '블큐': 1000,
-  '심환불': 500
-}[p] || 0): 0;
+  '블큐': 1000
+}[p] || 0) : 0;
 function envReason(w, p) {
   if(w === 2 && p === 'exp')return '2주차 크림슨 메카베리 경험치 수요';
-  if((w >= 3 && w <= 5) && ['화에큐', '블큐', '심환불'].includes(p))return '해방 무기 강화 수요';
+  if((w >= 2 && w <= 5) && ['화에큐', '블큐'].includes(p))return '해방 무기 강화 수요';
   if(p === '열쇠' || p === '에르다')return '스테디셀러 · 주차 기준에 높은 신뢰';
   if(p === '명훈')return '어빌 반값 이후 급증을 가정하지 않음';
   return '추가 수요 요인 미지정'
@@ -561,16 +561,19 @@ function forecastCutoff(info) {
   const {
     hist, w, q, adjust
   } = info, weeks = new Map();
+  // 에르다·EXP = 100, 화에큐 = 125, 블큐 = 110, 명훈 = 80, 심환불 = 65.
+  // 5점 차이를 1단위로 환산하며, 실제 예측에서는 가산 보정으로 사용합니다.
   const PRIOR = {
-    '화에큐': 2,
-    '블큐': 1,
+    '화에큐': 5,
+    '블큐': 2,
     '에르다': 0,
     'exp': 0,
-    '명훈': - 1,
-    '심환불': - 1.25
+    '명훈': -4,
+    '심환불': -7
   };
+  const PRIOR_WEIGHT = 7;
   const rewards = Object.keys(PRIOR);
-  const quality = d => Number(d.round) <= 3 ? .25: weekOf(d) === 1 ? 1: 2;
+  const quality = d => Number(d.round) <= 3 ? .05 : weekOf(d) === 1 ? .15 : 2;
   for(const d of hist) {
     const week = weekOf(d), p = name(d);
     if(!week || week > w || !ROTATION.includes(p))continue;
@@ -594,7 +597,7 @@ function forecastCutoff(info) {
   const prior = Object.fromEntries(rewards.map(p => [p, PRIOR[p] * unit])), score = {
     ...prior
   }, pairs = [];
-  // First three days receive 1/4 of ordinary week-one weight; weeks 2+ receive twice the weight.
+  // 1주차 보상 위계는 참고용(0.05/0.15), 2주차 이후는 2로 학습합니다.
   // Use within-week differences only, with shrinkage toward the subjective hierarchy.
   for(const k of usable) {
     const obs = weeks.get(k).filter(x => x.p !== '열쇠');
@@ -611,7 +614,7 @@ function forecastCutoff(info) {
   }
   // Ridge least squares in additive number units, coordinate descent.
   for(let t = 0;t < 90;t++)for(const p of rewards) {
-    let sum = 5 * prior[p], weight = 5;
+    let sum = PRIOR_WEIGHT * prior[p], weight = PRIOR_WEIGHT;
     for(const e of pairs) {
       if(e.a === p) {
         sum+=e.weight * (score[e.b] + e.delta);
@@ -693,22 +696,26 @@ function digitModel(hist, q) {
   const pairHit = Array(100).fill(0), pairExp = Array(100).fill(0), oneHit = Array(10).fill(0), oneExp = Array(10).fill(0), profileHit = Array(12).fill(0),
   profileExp = Array(12).fill(0);
   let startSum = 0, weightSum = 0, totalH = 0, totalE = 0;
+  let profileTotalH = 0, profileTotalE = 0;
   for(const {
     d, dense, same
   } of rows) {
-    // Same reward has additional weight, but cannot dominate with only one sample.
+    // 보상별 가중치는 밀집 위치와 밀도 프로필에만 적용합니다.
     const rw = same ? 1.6: 1;
     startSum+=rw * dense.start / dense.cutoff;
     weightSum+=rw;
     for(const b of dense.blocks) {
+      // 백·십·일 자릿수는 같은 보상에 추가 가중치를 주지 않습니다.
       const weight = clamp(b.rho / dense.ref, .25, 1.6), a = b.first, z = b.last;
       for(let k = 0;k < 100;k++)pairExp[k]+=weight * (digitPrefix(z, 10, 100, k) - digitPrefix(a - 1, 10, 100, k));
       for(let k = 0;k < 10;k++)oneExp[k]+=weight * (digitPrefix(z, 1, 10, k) - digitPrefix(a - 1, 1, 10, k));
       totalE+=weight * (z - a + 1);
+      profileTotalE+=(rw * weight) * (z - a + 1);
       for(const n of d.nums.slice(b.i, b.i + 50)) {
         pairHit[Math.floor(n / 10) % 100]+=weight;
         oneHit[n % 10]+=weight;
-        totalH+=weight
+        totalH+=weight;
+        profileTotalH+=rw * weight;
       }
     }
     const l = dense.start, h = dense.cutoff, span = h - l + 1;
@@ -721,7 +728,8 @@ function digitModel(hist, q) {
   }
   const avg = totalH / Math.max(1, totalE), smooth = 250;
   const ratios = (hh, ee) => hh.map((h, i) => clamp((h + avg * smooth) / (ee[i] + smooth) / Math.max(avg, 1e-8), .45, 2.2));
-  const profile = profileHit.map((h, i) => (h + avg * 100) / (profileExp[i] + 100));
+  const profileAvg = profileTotalH / Math.max(1, profileTotalE);
+  const profile = profileHit.map((h, i) => (h + profileAvg * 100) / (profileExp[i] + 100));
   return {
     pair: ratios(pairHit, pairExp),
     one: ratios(oneHit, oneExp),
@@ -730,6 +738,14 @@ function digitModel(hist, q) {
     rows: rows.length
   };
 }
+// 밀집 구간 안에서 탐색할 상대 위치(0~1). 계산과 화면 표시가 같은 설정을 사용합니다.
+const PREDICTION_TIERS = [
+  { title: '안정형', from: 0, to: 0.10 },
+  { title: '균형형', from: 0.45, to: 0.55 },
+  { title: '도전형', from: 0.90, to: 1.00 }
+];
+const tierLabel = t => '밀집 ' + Math.round(t.from * 100) + '~' + Math.round(t.to * 100) + '%';
+
 // 안정형 / 균형형 / 도전형 범위
 function predictionZones(cutoff, model) {
   const end = clamp(Math.floor(cutoff), 1, 9999999), start = Math.max(1, Math.floor(end * model.startRatio)), size = end - start
@@ -737,8 +753,8 @@ function predictionZones(cutoff, model) {
   return {
     start,
     end,
-    zones: [[0, .10], [.45, .55], [.90, 1]].map(([a, b]) => ({
-      low: start + Math.floor(size * a), high: start + Math.ceil(size * b) - 1
+    zones: PREDICTION_TIERS.map(({ from, to }) => ({
+      low: start + Math.floor(size * from), high: start + Math.ceil(size * to) - 1
     }))
   };
 }
@@ -794,8 +810,8 @@ function chooseNumbers(cutoff, model, count, mode, zone) {
 function emptyTiers() {
   el('predictionRange').classList.add('hidden');
   el('predictionRange').innerHTML = '';
-  el('predictTiers').innerHTML = [['안정형', '밀집 구간 초반'], ['균형형', '밀집 구간 중반'], ['도전형', '밀집 구간 후반']].map(([t, d]) => '<div class="tier"><h3>'
-  + t + '</h3><p class="muted small">' + d + '</p><div class="tierPending">—</div></div>').join('');
+  el('predictTiers').innerHTML = PREDICTION_TIERS.map(t => '<div class="tier"><h3>'
+  + t.title + '</h3><p class="muted small">' + tierLabel(t) + '</p><div class="tierPending">—</div></div>').join('');
   el('predictionModel').textContent = ''
 }
 // 예측 UI
@@ -830,12 +846,13 @@ function runPrediction() {
     return
   }
   const mode = el('predictMode').value;
-  const range = predictionZones(fc.center, dm), tiers = [['안정형', '밀집 초반'], ['균형형', '밀집 중반'], ['도전형', '밀집 후반']];
+  const range = predictionZones(fc.center, dm);
   el('predictionRange').classList.remove('hidden');
   el('predictionRange').innerHTML = '<div class="rangeTitle"><span class="muted">예상 마감번호 (1000위)</span><strong>' + fmt(range.end)
-  + '</strong></div><div class="zoneLabels"><span>안정형</span><span>균형형</span><span>도전형</span></div><div class="zoneStrip" role="img" aria-label="밀집 구간의 처음 10%, 가운데 10%, 마지막 10%"><span></span><span></span><span></span></div><div class="rangeEnds"><span>밀집 시작 '
+  + '</strong></div><div class="zoneLabels"><span>안정형</span><span>균형형</span><span>도전형</span></div><div class="zoneStrip" role="img" aria-label="안정형, 균형형, 도전형 구분 표시"><span></span><span></span><span></span></div><div class="rangeEnds"><span>밀집 시작 '
   + fmt(range.start) + '</span><span>마감 ' + fmt(range.end) + '</span></div>';
-  el('predictTiers').innerHTML = tiers.map(([t, label], i) => {
+  el('predictTiers').innerHTML = PREDICTION_TIERS.map((tier, i) => {
+    const t = tier.title, label = tierLabel(tier);
     const r = chooseNumbers(fc.center, dm, f.c, mode, i);
     if(!r)return '<div class="tier"><h3>' + t + '</h3><p>범위 부족</p></div>';
     const display = mode === 'consecutive' ? '<div class="tierNum">' + fmt(r.nums[0]) + ' ~ ' + fmt(r.nums.at(- 1)) + '</div>': '<div class="numberTokens">'
@@ -872,3 +889,4 @@ function render() {
   renderDigits(ds, lo, hi, st);
 }
 const ready = initialize();
+
