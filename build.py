@@ -62,6 +62,21 @@ def build():
     output.mkdir(exist_ok=True)
     for filename in ("index.html", "style.css", "app.js", "favicon.png"):
         shutil.copyfile(ROOT / filename, output / filename)
+    html_path = output / "index.html"
+    html = html_path.read_text(encoding="utf-8")
+
+    for asset in ("app.js", "style.css"):
+        version = hashlib.sha256(
+            (ROOT / asset).read_bytes()
+        ).hexdigest()[:12]
+
+        html = re.sub(
+            rf'{re.escape(asset)}(?:\?[^"]*)?"',
+            f'{asset}?v={version}"',
+            html
+        )
+
+    html_path.write_text(html, encoding="utf-8")
     with (output / "rounds.csv").open("w", encoding="utf-8", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["round", "rank", "number", "published_revision"])
